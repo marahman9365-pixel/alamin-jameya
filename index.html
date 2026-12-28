@@ -4944,8 +4944,15 @@
             renderCurrentScreen();
         };
 
-        window.downloadSampleCSV = function() {
-            const sample = '\uFEFFlevel,group,roll,reg,name,father,mother,fourthSubjectName\n' +
+        function normalizeBDPhone(raw) {
+  let digits = String(raw || '').replace(/\D/g, '');
+  if (digits.startsWith('880')) digits = '0' + digits.slice(3);
+  if (digits.length === 10 && digits.startsWith('1')) digits = '0' + digits;
+  return digits;
+}
+
+window.downloadSampleCSV = function() {
+            const sample = '\uFEFFlevel,group,roll,reg,name,father,mother,phone,fourthSubjectName\n' +
                 'class_10,বিজ্ঞান,106,2024130206,মুহাম্মদ ইব্রাহিম খলিল,জনাব আব্দুর রহিম,মোছাঃ আমেনা বেগম,কৃষি শিক্ষা\n' +
                 'class_9,সাধারণ,107,,তাসনিম জাহান,,,কৃষি শিক্ষা\n' +
                 'alim_1,সাধারণ,205,2025130205,আব্দুল কাদের জিলানী,জনাব সিরাজুল ইসলাম,,পৌরনীতি\n' +
@@ -4980,7 +4987,7 @@
                         const cols = lines[i].split(',').map(c => c.trim().replace(/^"|"$/g, ''));
                         if (cols.length < 5) continue;
 
-                        const [rawLevel, group, rawRoll, reg, name, father, mother, fourthSubjectName] = cols;
+                        const [rawLevel, group, rawRoll, reg, name, father, mother, rawPhone, fourthSubjectName] = cols;
                         const level = normalizeLevelId(rawLevel.toLowerCase());
                         const lvlObj = LEVELS[level];
                         const roll = parseInt(rawRoll, 10) || (100 + i);
@@ -4995,7 +5002,8 @@
                                 name,
                                 father: father || '',
                                 mother: mother || '',
-                                fourthSubjectName: (lvlObj && lvlObj.hasFourthSubject) ? (fourthSubjectName || 'কৃষি শিক্ষা') : ''
+                                phone: normalizeBDPhone(rawPhone),
+              fourthSubjectName: (lvlObj && lvlObj.hasFourthSubject) ? (fourthSubjectName || 'কৃষি শিক্ষা') : ''
                             });
                             added++;
                         }
@@ -5363,7 +5371,7 @@
             const subTab = localUI.attSubTab || 'scanner';
 
             if (subTab === 'id_cards') {
-                setTimeout(renderAllQRCodes, 80);
+                setTimeout(renderAllQRCodes, 250);
             }
 
             return `

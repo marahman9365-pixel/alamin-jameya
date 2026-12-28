@@ -1028,7 +1028,7 @@
             } catch (err) {
                 console.error("Firestore Write Error:", err);
                 setSyncBadge('error');
-                showToast('ক্লাউডে সেভ করতে সমস্যা হয়েছে! ইন্টারনেট সংযোগ পরীক্ষা করুন।', 'error');
+          showToast('ক্লাউডে সেভ করতে সমস্যা হয়েছে (' + ((err && (err.code || err.name)) || 'network') + ')!', 'error');
             }
         }
 

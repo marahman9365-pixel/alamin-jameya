@@ -5726,67 +5726,84 @@ const list = (cloudData.students || []).filter(s => normalizeLevelId(s.level) ==
 
 <script>
 window.handleStudentPromotion = async function(stId) {
-  const st = (cloudData.students || []).find(x => x.id === stId);
-  if (!st) return showToast("শিক্ষার্থী পাওয়া যায়নি!", "error");
+  try {
+    const data = (typeof cloudData !== "undefined" && cloudData) ? cloudData : (window.cloudData || {});
+    data.students = Array.isArray(data.students) ? data.students : [];
+    const st = data.students.find(x => String(x.id) === String(stId));
+    const notify = (msg, type) => {
+      if (typeof showToast === "function") return showToast(msg, type || "info");
+      alert(msg);
+    };
+    if (!st) return notify("শিক্ষার্থী পাওয়া যায়নি!", "error");
 
-  const curYear = Number(st.academicYear || (localUI && localUI.studentYear) || 2026);
-  const nextYear = String(curYear + 1);
-  const curLvl = normalizeLevelId(st.level);
-  const lvlKeys = Object.keys(LEVELS || {});
-  const curIdx = lvlKeys.indexOf(curLvl);
-  const nextLvl = (curIdx >= 0 && curIdx < lvlKeys.length - 1) ? lvlKeys[curIdx + 1] : curLvl;
+    const ui = (typeof localUI !== "undefined" && localUI) ? localUI : (window.localUI || {});
+    const lvlMap = (typeof LEVELS !== "undefined" && LEVELS) ? LEVELS : (window.LEVELS || {});
+    const normLvl = (typeof normalizeLevelId === "function") ? normalizeLevelId : (v => String(v || ""));
 
-  const decision = prompt(
-    st.name + " (" + curYear + " → " + nextYear + ")\n\n" +
-    "১ = পরের ক্লাসে উন্নীত করুন (" + (LEVELS[nextLvl]?.name || nextLvl) + ")\n" +
-    "২ = একই ক্লাসে রাখুন (" + (LEVELS[curLvl]?.name || curLvl) + ")\n\n" +
-    "১ অথবা ২ লিখুন:", "1"
-  );
-  if (decision !== "1" && decision !== "2") return;
+    const curYear = Number(st.academicYear || ui.studentYear || 2026);
+    const nextYear = String(curYear + 1);
+    const curLvl = normLvl(st.level);
+    const lvlKeys = Object.keys(lvlMap);
+    const curIdx = lvlKeys.indexOf(curLvl);
+    const nextLvl = (curIdx >= 0 && curIdx < lvlKeys.length - 1) ? lvlKeys[curIdx + 1] : curLvl;
 
-  const isPromote = decision === "1";
-  const targetLvl = isPromote ? nextLvl : curLvl;
-  const remark = prompt("মন্তব্য (যেমন: পাশ / ফেল / বিশেষ বিবেচনা):", st.remarks || (isPromote ? "পাশ" : "ফেল")) || "";
+    const decision = prompt(
+      (st.name || "শিক্ষার্থী") + " (" + curYear + " → " + nextYear + ")\n\n" +
+      "১ = পরের ক্লাসে উন্নীত করুন (" + (lvlMap[nextLvl]?.name || nextLvl) + ")\n" +
+      "২ = একই ক্লাসে রাখুন (" + (lvlMap[curLvl]?.name || curLvl) + ")\n\n" +
+      "১ অথবা ২ লিখুন:", "1"
+    );
+    if (decision !== "1" && decision !== "2") return;
 
-  // ডুপ্লিকেট চেক: এই শিক্ষার্থী ইতিমধ্যে nextYear-এ আছে কি না
-  const already = (cloudData.students || []).find(
-    x => String(x.academicYear || "2026") === nextYear && x.promotedFromId === st.id
-  );
-  if (already) {
-    return showToast(st.name + " ইতিমধ্যেই " + nextYear + " শিক্ষাবর্ষে যুক্ত আছে!", "warning");
+    const isPromote = decision === "1";
+    const targetLvl = isPromote ? nextLvl : curLvl;
+    const remark = prompt("মন্তব্য (যেমন: পাশ / ফেল / বিশেষ বিবেচনা):", st.remarks || (isPromote ? "পাশ" : "ফেল")) || "";
+
+    const already = data.students.find(
+      x => String(x.academicYear || "2026") === nextYear && String(x.promotedFromId) === String(st.id)
+    );
+    if (already) {
+      return notify((st.name || "শিক্ষার্থী") + " ইতিমধ্যেই " + nextYear + " শিক্ষাবর্ষে যুক্ত আছে!", "warning");
+    }
+
+    const existingNext = data.students.filter(
+      x => String(x.academicYear || "2026") === nextYear && normLvl(x.level) === targetLvl
+    );
+    const nextRoll = existingNext.length > 0
+      ? Math.max(...existingNext.map(x => Number(x.roll) || 0)) + 1
+      : 101;
+
+    st.remarks = remark;
+    st.promotionStatus = isPromote ? "promoted" : "retained";
+    st.promotedToYear = nextYear;
+
+    data.students.push({
+      ...st,
+      id: "st_pr_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+      academicYear: nextYear,
+      level: targetLvl,
+      roll: nextRoll,
+      promotedFromId: st.id,
+      sourceYear: String(curYear),
+      remarks: remark,
+      promotionStatus: "pending"
+    });
+
+    if (typeof pushCloudState === "function") {
+      await pushCloudState((st.name || "শিক্ষার্থী") + "-কে " + nextYear + " শিক্ষাবর্ষে পাঠানো হয়েছে!");
+    } else if (typeof saveCloudData === "function") {
+      await saveCloudData();
+      notify((st.name || "শিক্ষার্থী") + "-কে " + nextYear + " শিক্ষাবর্ষে পাঠানো হয়েছে!", "success");
+    } else {
+      notify((st.name || "শিক্ষার্থী") + "-কে " + nextYear + " শিক্ষাবর্ষে পাঠানো হয়েছে (লোকাল)!", "success");
+    }
+
+    if (typeof renderCurrentScreen === "function") renderCurrentScreen();
+    else if (typeof renderStudentsTab === "function") renderStudentsTab();
+  } catch (err) {
+    console.error("PROMO_ERR:", err);
+    alert("অ্যাকশন সম্পন্ন করা যায়নি: " + (err && err.message ? err.message : err));
   }
-
-  // পরের শিক্ষাবর্ষের ঐ ক্লাসে নতুন রোল নম্বর হিসাব
-  const existingNext = (cloudData.students || []).filter(
-    x => String(x.academicYear || "2026") === nextYear && normalizeLevelId(x.level) === targetLvl
-  );
-  const nextRoll = existingNext.length > 0
-    ? Math.max(...existingNext.map(x => Number(x.roll) || 0)) + 1
-    : 101;
-
-  // পুরনো রেকর্ডে মন্তব্য ও স্ট্যাটাস সংরক্ষণ (অপরিবর্তিত রেখে)
-  st.remarks = remark;
-  st.promotionStatus = isPromote ? "promoted" : "retained";
-  st.promotedToYear = nextYear;
-
-  // পরের শিক্ষাবর্ষে নতুন এন্ট্রি যুক্ত
-  cloudData.students.push({
-    ...st,
-    id: "st_pr_" + Date.now(),
-    academicYear: nextYear,
-    level: targetLvl,
-    roll: nextRoll,
-    promotedFromId: st.id,
-    sourceYear: String(curYear),
-    remarks: remark,
-    promotionStatus: "pending"
-  });
-
-  if (typeof pushCloudState === "function") {
-    await pushCloudState(st.name + "-কে " + nextYear + " শিক্ষাবর্ষে (" + (LEVELS[targetLvl]?.name || targetLvl) + ") পাঠানো হয়েছে!");
-  }
-  if (typeof renderCurrentScreen === "function") renderCurrentScreen();
-};
-</script>
+};</script>
 </body>
 </html>

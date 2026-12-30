@@ -5729,7 +5729,12 @@ window.handleStudentPromotion = async function(stId) {
   try {
     const data = (typeof cloudData !== "undefined" && cloudData) ? cloudData : (window.cloudData || {});
     data.students = Array.isArray(data.students) ? data.students : [];
-    const st = data.students.find(x => String(x.id) === String(stId));
+    const targetId = String(stId ?? "").trim();
+    const st = data.students.find(x => {
+      if (!x || typeof x !== "object") return false;
+      const cands = [x.id, x.docId, x.uid, x.studentId, x.sid, x._id];
+      return cands.some(v => v !== undefined && v !== null && String(v).trim() === targetId);
+    });
     const notify = (msg, type) => {
       if (typeof showToast === "function") return showToast(msg, type || "info");
       alert(msg);

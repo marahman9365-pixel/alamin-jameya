@@ -2008,14 +2008,16 @@
             const appItem = sc.admissions.find(a => a.id === admId);
             if (!appItem) return;
 
-            const existingInLevel = (cloudData.students || []).filter(s => normalizeLevelId(s.level) === appItem.level);
+            const targetYear = String(appItem.academicYear || appItem.targetYear || (localUI && localUI.studentYear) || "2026");
+const existingInLevel = (cloudData.students || []).filter(s => normalizeLevelId(s.level) === appItem.level && String(s.academicYear || "2026") === targetYear);
             const nextRoll = existingInLevel.length > 0
                 ? Math.max(...existingInLevel.map(s => Number(s.roll) || 0)) + 1
                 : 101;
 
             cloudData.students.push({
                 id: 'st_adm_' + Date.now(),
-                level: appItem.level,
+                academicYear: targetYear,
+        level: appItem.level,
                 group: appItem.group || 'সাধারণ',
                 roll: nextRoll,
                 reg: '',
@@ -2812,7 +2814,7 @@
             localUI.printAllMarksheets = false;
             renderCurrentScreen();
             setTimeout(() => {
-                downloadSinglePagePDF('single-marksheet-pdf-box', `Marksheet_${localUI.selectedLevel}.pdf`, 'portrait');
+                downloadSinglePagePDF('single-marksheet-pdf-box', `Marksheet_${localUI.selectedLevel}_${(cloudData.examYear || (localUI && localUI.studentYear) || "2026")}.pdf`, 'portrait');
             }, 150);
         };
 
@@ -5023,7 +5025,8 @@ window.downloadSampleCSV = function() {
         function renderStudentsView() {
             const activeLvl = LEVELS[localUI.selectedLevel] ? localUI.selectedLevel : 'class_10';
             const lvlObj = LEVELS[activeLvl];
-            const list = (cloudData.students || []).filter(s => normalizeLevelId(s.level) === activeLvl).sort((a, b) => a.roll - b.roll);
+            const activeYear = String((localUI && localUI.studentYear) || "2026");
+const list = (cloudData.students || []).filter(s => normalizeLevelId(s.level) === activeLvl && String(s.academicYear || "2026") === activeYear).sort((a, b) => a.roll - b.roll);
 
             return `
                 <div class="space-y-5">
@@ -5059,10 +5062,14 @@ window.downloadSampleCSV = function() {
                         </div>
 
                         <div class="mt-4 flex flex-col sm:flex-row items-start sm:items-center gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                            <label class="text-xs font-bold text-slate-700 whitespace-nowrap">শ্রেণি নির্বাচন করুন:</label>
+                            <label class="text-xs font-bold text-slate-700 whitespace-nowrap">শিক্ষাবর্ষ:</label>
+<select id="student-year-select" onchange="localUI.studentYear=this.value; if(typeof renderCurrentScreen==='function') renderCurrentScreen();" class="bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold text-madrasah-950 focus:outline-none">
+  ${["2025","2026","2027","2028","2029"].map(y => `<option value="${y}" ${String((localUI&&localUI.studentYear)||"2026")===y?"selected":""}>${y}</option>`).join("")}
+</select>
+<label class="text-xs font-bold text-slate-700 whitespace-nowrap">শ্রেণি নির্বাচন করুন:</label>
                             <select onchange="onSelectLevel(this.value)" class="w-full sm:w-72 bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-bold text-madrasah-950 focus:outline-none">
                                 ${Object.values(LEVELS).map(l => {
-                                    const cnt = (cloudData.students || []).filter(s => normalizeLevelId(s.level) === l.id).length;
+                                    const cnt = (cloudData.students || []).filter(s => normalizeLevelId(s.level) === l.id && String(s.academicYear || "2026") === activeYear).length;
                                     return `<option value="${l.id}" ${l.id === activeLvl ? 'selected' : ''}>${l.name} (${toBn(cnt)} জন)</option>`;
                                 }).join('')}
                             </select>
@@ -5108,7 +5115,8 @@ window.downloadSampleCSV = function() {
                                                 ` : ''}
                                                 <td class="px-3 py-2.5 text-center">
                                                     <div class="inline-flex items-center gap-1">
-                                                        <button onclick="openEditStudentModal('${s.id}')" title="তথ্য এডিট করুন" class="text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2 py-1 rounded-lg text-xs font-bold transition">
+                                                        <button onclick="handleStudentPromotion('${s.id}')" title="পরের শিক্ষাবর্ষে পাঠান / মন্তব্য" class="text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-1 rounded-lg text-xs font-bold transition"><i class="fa-solid fa-forward-step"></i> পরের বছর</button>
+                                                                <button onclick="openEditStudentModal('${s.id}')" title="তথ্য এডিট করুন" class="text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2 py-1 rounded-lg text-xs font-bold transition">
                                                             <i class="fa-solid fa-pen-to-square"></i> এডিট
                                                         </button>
                                                         <button onclick="deleteStudent('${s.id}')" title="মুছে ফেলুন" class="text-rose-600 hover:bg-rose-50 p-1.5 rounded-lg transition">
@@ -5715,5 +5723,70 @@ window.downloadSampleCSV = function() {
             }
         }
     </script>
+
+<script>
+window.handleStudentPromotion = async function(stId) {
+  const st = (cloudData.students || []).find(x => x.id === stId);
+  if (!st) return showToast("শিক্ষার্থী পাওয়া যায়নি!", "error");
+
+  const curYear = Number(st.academicYear || (localUI && localUI.studentYear) || 2026);
+  const nextYear = String(curYear + 1);
+  const curLvl = normalizeLevelId(st.level);
+  const lvlKeys = Object.keys(LEVELS || {});
+  const curIdx = lvlKeys.indexOf(curLvl);
+  const nextLvl = (curIdx >= 0 && curIdx < lvlKeys.length - 1) ? lvlKeys[curIdx + 1] : curLvl;
+
+  const decision = prompt(
+    st.name + " (" + curYear + " → " + nextYear + ")\n\n" +
+    "১ = পরের ক্লাসে উন্নীত করুন (" + (LEVELS[nextLvl]?.name || nextLvl) + ")\n" +
+    "২ = একই ক্লাসে রাখুন (" + (LEVELS[curLvl]?.name || curLvl) + ")\n\n" +
+    "১ অথবা ২ লিখুন:", "1"
+  );
+  if (decision !== "1" && decision !== "2") return;
+
+  const isPromote = decision === "1";
+  const targetLvl = isPromote ? nextLvl : curLvl;
+  const remark = prompt("মন্তব্য (যেমন: পাশ / ফেল / বিশেষ বিবেচনা):", st.remarks || (isPromote ? "পাশ" : "ফেল")) || "";
+
+  // ডুপ্লিকেট চেক: এই শিক্ষার্থী ইতিমধ্যে nextYear-এ আছে কি না
+  const already = (cloudData.students || []).find(
+    x => String(x.academicYear || "2026") === nextYear && x.promotedFromId === st.id
+  );
+  if (already) {
+    return showToast(st.name + " ইতিমধ্যেই " + nextYear + " শিক্ষাবর্ষে যুক্ত আছে!", "warning");
+  }
+
+  // পরের শিক্ষাবর্ষের ঐ ক্লাসে নতুন রোল নম্বর হিসাব
+  const existingNext = (cloudData.students || []).filter(
+    x => String(x.academicYear || "2026") === nextYear && normalizeLevelId(x.level) === targetLvl
+  );
+  const nextRoll = existingNext.length > 0
+    ? Math.max(...existingNext.map(x => Number(x.roll) || 0)) + 1
+    : 101;
+
+  // পুরনো রেকর্ডে মন্তব্য ও স্ট্যাটাস সংরক্ষণ (অপরিবর্তিত রেখে)
+  st.remarks = remark;
+  st.promotionStatus = isPromote ? "promoted" : "retained";
+  st.promotedToYear = nextYear;
+
+  // পরের শিক্ষাবর্ষে নতুন এন্ট্রি যুক্ত
+  cloudData.students.push({
+    ...st,
+    id: "st_pr_" + Date.now(),
+    academicYear: nextYear,
+    level: targetLvl,
+    roll: nextRoll,
+    promotedFromId: st.id,
+    sourceYear: String(curYear),
+    remarks: remark,
+    promotionStatus: "pending"
+  });
+
+  if (typeof pushCloudState === "function") {
+    await pushCloudState(st.name + "-কে " + nextYear + " শিক্ষাবর্ষে (" + (LEVELS[targetLvl]?.name || targetLvl) + ") পাঠানো হয়েছে!");
+  }
+  if (typeof renderCurrentScreen === "function") renderCurrentScreen();
+};
+</script>
 </body>
 </html>

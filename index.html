@@ -5810,110 +5810,141 @@ window.handleStudentPromotion = async function(stId) {
     alert("অ্যাকশন সম্পন্ন করা যায়নি: " + (err && err.message ? err.message : err));
   }
 };</script>
-/* FINAL_PROMO_OVERRIDE_V3 */
+/* FINAL_PROMO_OVERRIDE_V4 */
 <script>
-window.handleStudentPromotion = async function(stId) {
-  try {
-    const data = (typeof cloudData !== "undefined" && cloudData) ? cloudData : (window.cloudData || {});
-    const list = Array.isArray(data.students) ? data.students : [];
-    const targetId = String(stId ?? "").trim();
+(function() {
+  function findStudentsStore() {
+    const candidates = [
+      typeof cloudData !== "undefined" ? cloudData : null,
+      window.cloudData,
+      window.appData,
+      window.state,
+      window.dbData
+    ].filter(obj => obj && typeof obj === "object");
 
-    let st = list.find(x => x && [x.id, x.docId, x.uid, x.studentId, x.sid, x._id]
-      .some(v => v !== undefined && v !== null && String(v).trim() === targetId));
-
-    if (!st && typeof event !== "undefined" && event && event.target) {
-      const el = event.target.closest ? (event.target.closest("[data-id], [data-student-id], tr") || event.target) : null;
-      const rowId = el && (el.dataset?.id || el.dataset?.studentId || el.getAttribute?.("data-id"));
-      if (rowId) {
-        st = list.find(x => x && [x.id, x.docId, x.uid, x.studentId, x.sid, x._id]
-          .some(v => String(v ?? "").trim() === String(rowId).trim()));
+    for (const obj of candidates) {
+      if (Array.isArray(obj.students) && obj.students.length > 0) {
+        return { store: obj, list: obj.students };
       }
-      if (!st && el && el.tagName === "TR") {
-        const rollTxt = (el.cells?.[0]?.textContent || "").trim();
-        const ui = (typeof localUI !== "undefined" && localUI) ? localUI : (window.localUI || {});
-        const normLvl = (typeof normalizeLevelId === "function") ? normalizeLevelId : (v => String(v || ""));
-        if (rollTxt) {
-          st = list.find(x => x && String(x.roll ?? "").trim() === rollTxt &&
-            (!ui.selectedLevel || normLvl(x.level) === normLvl(ui.selectedLevel)));
+    }
+    if (candidates.length > 0) {
+      return { store: candidates[0], list: Array.isArray(candidates[0].students) ? candidates[0].students : [] };
+    }
+    return { store: null, list: [] };
+  }
+
+  window.handleStudentPromotion = async function(stId) {
+    try {
+      const targetId = String(stId ?? "").trim();
+      let { store, list } = findStudentsStore();
+
+      if (!list.length) {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k) continue;
+          try {
+            const parsed = JSON.parse(localStorage.getItem(k));
+            if (parsed && Array.isArray(parsed.students) && parsed.students.length > 0) {
+              store = parsed;
+              list = parsed.students;
+              break;
+            }
+          } catch (_) {}
         }
       }
+
+      let st = list.find(x => x && [x.id, x.docId, x.uid, x.studentId, x.sid, x._id]
+        .some(v => v !== undefined && v !== null && String(v).trim() === targetId));
+
+      if (!st && typeof event !== "undefined" && event && event.target) {
+        const tr = event.target.closest ? event.target.closest("tr") : null;
+        const rollTxt = tr && tr.cells && tr.cells[0] ? tr.cells[0].textContent.trim() : "";
+        if (rollTxt) {
+          st = list.find(x => x && String(x.roll ?? "").trim() === rollTxt);
+        }
+      }
+
+      if (!st) {
+        const keys = Object.keys(window).filter(k => /data|cloud|state|student|app/i.test(k)).slice(0, 8);
+        alert("শিক্ষার্থী পাওয়া যায়নি! (ID: " + targetId + ", মোট রেকর্ড: " + list.length + ", keys: " + keys.join(",") + ")");
+        return;
+      }
+
+      const ui = (typeof localUI !== "undefined" && localUI) ? localUI : (window.localUI || {});
+      const lvlMap = (typeof LEVELS !== "undefined" && LEVELS) ? LEVELS : (window.LEVELS || {});
+      const normLvl = (typeof normalizeLevelId === "function") ? normalizeLevelId : (v => String(v || ""));
+
+      const curYear = Number(st.academicYear || ui.studentYear || 2026);
+      const nextYear = String(curYear + 1);
+      const curLvl = normLvl(st.level);
+      const lvlKeys = Object.keys(lvlMap);
+      const curIdx = lvlKeys.indexOf(curLvl);
+      const nextLvl = (curIdx >= 0 && curIdx < lvlKeys.length - 1) ? lvlKeys[curIdx + 1] : curLvl;
+
+      const decision = prompt(
+        (st.name || "শিক্ষার্থী") + " (" + curYear + " → " + nextYear + ")\n" +
+        "১ = পরের ক্লাসে উন্নীত (" + (lvlMap[nextLvl]?.name || nextLvl) + ")\n" +
+        "২ = একই ক্লাসে রাখুন (" + (lvlMap[curLvl]?.name || curLvl) + ")",
+        "1"
+      );
+      if (decision !== "1" && decision !== "2") return;
+
+      const isPromote = decision === "1";
+      const targetLvl = isPromote ? nextLvl : curLvl;
+      const remark = prompt("মন্তব্য:", st.remarks || (isPromote ? "পাশ" : "ফেল")) || "";
+
+      const exists = list.find(x => x &&
+        String(x.academicYear || "2026") === nextYear &&
+        String(x.promotedFromId || "") === String(st.id ?? st.docId ?? targetId)
+      );
+      if (exists) {
+        alert((st.name || "শিক্ষার্থী") + " ইতিমধ্যেই " + nextYear + " শিক্ষাবর্ষে যুক্ত আছে!");
+        return;
+      }
+
+      const nextStudents = list.filter(x => x &&
+        String(x.academicYear || "2026") === nextYear &&
+        normLvl(x.level) === targetLvl
+      );
+      const nextRoll = nextStudents.length > 0
+        ? Math.max(...nextStudents.map(x => Number(x.roll) || 0)) + 1
+        : 101;
+
+      st.remarks = remark;
+      st.promotionStatus = isPromote ? "promoted" : "retained";
+      st.promotedToYear = nextYear;
+
+      const updated = list.concat([{
+        ...st,
+        id: "st_pr_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+        academicYear: nextYear,
+        level: targetLvl,
+        roll: nextRoll,
+        promotedFromId: st.id ?? st.docId ?? targetId,
+        sourceYear: String(curYear),
+        remarks: remark,
+        promotionStatus: "pending"
+      }]);
+
+      if (store) store.students = updated;
+      if (typeof cloudData !== "undefined" && cloudData) cloudData.students = updated;
+      if (window.cloudData) window.cloudData.students = updated;
+
+      if (typeof pushCloudState === "function") {
+        await pushCloudState((st.name || "শিক্ষার্থী") + "-কে " + nextYear + " শিক্ষাবর্ষে পাঠানো হয়েছে!");
+      } else if (typeof saveCloudData === "function") {
+        await saveCloudData();
+        alert((st.name || "শিক্ষার্থী") + "-কে " + nextYear + " শিক্ষাবর্ষে পাঠানো হয়েছে!");
+      } else {
+        alert((st.name || "শিক্ষার্থী") + "-কে " + nextYear + " শিক্ষাবর্ষে পাঠানো হয়েছে!");
+      }
+
+      if (typeof renderCurrentScreen === "function") renderCurrentScreen();
+    } catch (e) {
+      alert("ত্রুটি: " + (e && e.message ? e.message : e));
     }
-
-    if (!st) {
-      alert("শিক্ষার্থী পাওয়া যায়নি! (ID: " + targetId + ", মোট রেকর্ড: " + list.length + ")");
-      return;
-    }
-
-    const ui = (typeof localUI !== "undefined" && localUI) ? localUI : (window.localUI || {});
-    const lvlMap = (typeof LEVELS !== "undefined" && LEVELS) ? LEVELS : (window.LEVELS || {});
-    const normLvl = (typeof normalizeLevelId === "function") ? normalizeLevelId : (v => String(v || ""));
-
-    const curYear = Number(st.academicYear || ui.studentYear || 2026);
-    const nextYear = String(curYear + 1);
-    const curLvl = normLvl(st.level);
-    const lvlKeys = Object.keys(lvlMap);
-    const curIdx = lvlKeys.indexOf(curLvl);
-    const nextLvl = (curIdx >= 0 && curIdx < lvlKeys.length - 1) ? lvlKeys[curIdx + 1] : curLvl;
-
-    const decision = prompt(
-      (st.name || "শিক্ষার্থী") + " (" + curYear + " → " + nextYear + ")\n" +
-      "১ = পরের ক্লাসে উন্নীত (" + (lvlMap[nextLvl]?.name || nextLvl) + ")\n" +
-      "২ = একই ক্লাসে রাখুন (" + (lvlMap[curLvl]?.name || curLvl) + ")",
-      "1"
-    );
-    if (decision !== "1" && decision !== "2") return;
-
-    const isPromote = decision === "1";
-    const targetLvl = isPromote ? nextLvl : curLvl;
-    const remark = prompt("মন্তব্য:", st.remarks || (isPromote ? "পাশ" : "ফেল")) || "";
-
-    const exists = list.find(x => x &&
-      String(x.academicYear || "2026") === nextYear &&
-      String(x.promotedFromId || "") === String(st.id ?? st.docId ?? targetId)
-    );
-    if (exists) {
-      alert((st.name || "শিক্ষার্থী") + " ইতিমধ্যেই " + nextYear + " শিক্ষাবর্ষে যুক্ত আছে!");
-      return;
-    }
-
-    const nextStudents = list.filter(x => x &&
-      String(x.academicYear || "2026") === nextYear &&
-      normLvl(x.level) === targetLvl
-    );
-    const nextRoll = nextStudents.length > 0
-      ? Math.max(...nextStudents.map(x => Number(x.roll) || 0)) + 1
-      : 101;
-
-    st.remarks = remark;
-    st.promotionStatus = isPromote ? "promoted" : "retained";
-    st.promotedToYear = nextYear;
-
-    data.students = list.concat([{
-      ...st,
-      id: "st_pr_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
-      academicYear: nextYear,
-      level: targetLvl,
-      roll: nextRoll,
-      promotedFromId: st.id ?? st.docId ?? targetId,
-      sourceYear: String(curYear),
-      remarks: remark,
-      promotionStatus: "pending"
-    }]);
-
-    if (typeof pushCloudState === "function") {
-      await pushCloudState((st.name || "শিক্ষার্থী") + "-কে " + nextYear + " শিক্ষাবর্ষে পাঠানো হয়েছে!");
-    } else if (typeof saveCloudData === "function") {
-      await saveCloudData();
-      alert((st.name || "শিক্ষার্থী") + "-কে " + nextYear + " শিক্ষাবর্ষে পাঠানো হয়েছে!");
-    } else {
-      alert((st.name || "শিক্ষার্থী") + "-কে " + nextYear + " শিক্ষাবর্ষে পাঠানো হয়েছে!");
-    }
-
-    if (typeof renderCurrentScreen === "function") renderCurrentScreen();
-  } catch (e) {
-    alert("ত্রুটি: " + (e && e.message ? e.message : e));
-  }
-};
+  };
+})();
 </script>
 </body>
 </html>

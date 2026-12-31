@@ -4888,7 +4888,7 @@ const existingInLevel = (cloudData.students || []).filter(s => normalizeLevelId(
         };
 
         window.openEditStudentModal = function(stId) {
-            const st = (cloudData.students || []).find(s => s.id === stId);
+            const st = (cloudData.students || []).find(s => s && [s.id, s.docId, s.uid, s.studentId].some(v => v !== undefined && v !== null && String(v).trim() === String(stId ?? "").trim()));
             if (!st) return;
 
             const normLvl = normalizeLevelId(st.level);
@@ -4938,7 +4938,7 @@ const existingInLevel = (cloudData.students || []).filter(s => normalizeLevelId(
         };
 
         window.deleteStudent = async function(stId) {
-            const st = (cloudData.students || []).find(s => s.id === stId);
+            const st = (cloudData.students || []).find(s => s && [s.id, s.docId, s.uid, s.studentId].some(v => v !== undefined && v !== null && String(v).trim() === String(stId ?? "").trim()));
             if (!st) return;
             cloudData.students = cloudData.students.filter(s => s.id !== stId);
             if (cloudData.marks) delete cloudData.marks[stId];

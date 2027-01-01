@@ -5727,10 +5727,16 @@ const list = (cloudData.students || []).filter(s => normalizeLevelId(s.level) ==
 <script>
 window.handleStudentPromotion = async function(stId) {
   try {
-    const data = (typeof cloudData !== "undefined" && cloudData) ? cloudData : (window.cloudData || {});
-    data.students = Array.isArray(data.students) ? data.students : [];
+    const data = (typeof cloudData !== "undefined" && cloudData && Array.isArray(cloudData.students))
+        ? cloudData
+        : ((window.cloudData && Array.isArray(window.cloudData.students))
+            ? window.cloudData
+            : ((window.__ALAMIN_CLOUD_DATA__ && Array.isArray(window.__ALAMIN_CLOUD_DATA__.students))
+                ? window.__ALAMIN_CLOUD_DATA__
+                : (typeof cloudData !== "undefined" && cloudData ? cloudData : (window.cloudData || {}))));
+      const list = Array.isArray(data.students) ? data.students : [];
     const targetId = String(stId ?? "").trim();
-    const st = data.students.find(x => {
+    let st = list.find(x => {
       if (!x || typeof x !== "object") return false;
       const cands = [x.id, x.docId, x.uid, x.studentId, x.sid, x._id];
       return cands.some(v => v !== undefined && v !== null && String(v).trim() === targetId);

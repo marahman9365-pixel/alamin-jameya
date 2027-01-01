@@ -5739,15 +5739,7 @@ window.handleStudentPromotion = async function(stId) {
       if (typeof showToast === "function") return showToast(msg, type || "info");
       alert(msg);
     };
-    
-    if (!st) {
-      const pool = (typeof cloudData !== "undefined" && Array.isArray(cloudData?.students))
-        ? cloudData.students
-        : (Array.isArray(window.cloudData?.students) ? window.cloudData.students : []);
-      st = pool.find(x => x && [x.id, x.docId, x.uid, x.studentId, x.sid, x._id, x.roll]
-        .some(v => v !== undefined && v !== null && String(v).trim() === String(targetId || "").trim()));
-    }
-if (!st) return notify("শিক্ষার্থী পাওয়া যায়নি!", "error");
+    if (!st) return notify("শিক্ষার্থী পাওয়া যায়নি!", "error");
 
     const ui = (typeof localUI !== "undefined" && localUI) ? localUI : (window.localUI || {});
     const lvlMap = (typeof LEVELS !== "undefined" && LEVELS) ? LEVELS : (window.LEVELS || {});

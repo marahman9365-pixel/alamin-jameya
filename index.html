@@ -1070,6 +1070,8 @@
                 }
                 const activeTag = document.activeElement ? document.activeElement.tagName : '';
                 cloudData = incoming;
+        window.__ALAMIN_CLOUD_DATA__ = cloudData;
+        window.cloudData = cloudData;
                 setSyncBadge('connected');
                 if (activeTag !== 'INPUT' && activeTag !== 'SELECT' && activeTag !== 'TEXTAREA') {
                     renderCurrentScreen();
